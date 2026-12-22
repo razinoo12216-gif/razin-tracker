@@ -2503,3 +2503,56 @@ dialog .actions {
 /* Incorporation date on company cards — 2026-09-07 */
 .work-inc-val { font-size: 0.76rem; color: var(--text); font-variant-numeric: tabular-nums; }
 .work-inc-val em { font-style: normal; color: var(--muted); }
+
+/* ─── CONTENT TAB (2026-12-22) ────────────────────────────────────────────── */
+.ct-wrap { padding: 2px 0 40px; }
+.ct-subnav { display: flex; gap: 8px; margin: 4px 0 12px; }
+.ct-subtab { flex: 1 1 0; min-width: 0; padding: 10px 14px; background: var(--panel); color: var(--muted);
+  border: 1px solid var(--border-2); border-radius: 12px; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.ct-subtab.on { background: var(--gold); color: #111; border-color: var(--gold); }
+
+.ct-addbar { display: flex; gap: 8px; margin-bottom: 8px; }
+.ct-new { flex: 1 1 auto; min-width: 0; padding: 11px 14px; background: #10151c; color: var(--text);
+  border: 1px solid var(--border-2); border-radius: 12px; font-size: 0.9rem; }
+.ct-new:focus { outline: none; border-color: var(--gold); }
+.ct-btn { padding: 11px 18px; background: var(--gold); color: #111; border: none; border-radius: 12px;
+  font-weight: 700; font-size: 0.84rem; cursor: pointer; white-space: nowrap; text-decoration: none;
+  display: inline-flex; align-items: center; }
+.ct-btn.ghost { background: transparent; color: var(--muted); border: 1px solid var(--border-2); }
+.ct-btn:disabled { opacity: .5; cursor: default; }
+.ct-count { font-size: 0.74rem; color: var(--muted); margin: 2px 2px 10px; font-variant-numeric: tabular-nums; }
+.ct-empty { padding: 26px 18px; text-align: center; color: var(--muted); font-size: 0.86rem; line-height: 1.6; }
+
+.ct-card { background: var(--panel); border: 1px solid var(--border); border-radius: 14px;
+  margin-bottom: 8px; overflow: hidden; }
+.ct-card.ct-done { opacity: .55; }
+.ct-row { display: flex; align-items: center; gap: 10px; padding: 11px 12px; }
+.ct-tick { flex: 0 0 24px; width: 24px; height: 24px; border-radius: 7px; background: transparent;
+  border: 1.5px solid var(--border-2); color: var(--green); font-size: 0.85rem; line-height: 1; cursor: pointer; }
+.ct-tick.on { background: rgba(34,197,94,.15); border-color: var(--green); }
+.ct-title { flex: 1 1 auto; min-width: 0; background: none; border: none; text-align: left;
+  color: var(--text); cursor: pointer; padding: 0; font-size: 0.9rem; }
+.ct-done .ct-title-txt { text-decoration: line-through; }
+.ct-title-txt { display: block; overflow-wrap: anywhere; }
+.ct-meta { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 4px; }
+.ct-chip { font-size: 0.64rem; text-transform: uppercase; letter-spacing: .04em; padding: 2px 7px;
+  border-radius: 20px; background: var(--panel-3); color: var(--muted); white-space: nowrap; }
+.ct-chip-live { background: rgba(34,197,94,.15); color: var(--green); }
+.ct-posted { font-size: 0.68rem; color: var(--muted); }
+.ct-exp { flex: 0 0 auto; background: none; border: none; color: var(--muted); font-size: 0.6rem; cursor: pointer; padding: 4px; }
+
+.ct-body { padding: 2px 12px 14px; border-top: 1px solid var(--border); }
+.ct-lbl { display: block; font-size: 0.68rem; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--muted); margin: 11px 0 4px; }
+.ct-lbl em { font-style: normal; text-transform: none; letter-spacing: 0; opacity: .75; }
+.ct-input { width: 100%; box-sizing: border-box; padding: 9px 12px; background: #10151c; color: var(--text);
+  border: 1px solid var(--border-2); border-radius: 10px; font-size: 0.86rem; font-family: inherit; }
+.ct-input:focus { outline: none; border-color: var(--gold); }
+.ct-hook { line-height: 1.5; }
+.ct-script { line-height: 1.65; resize: vertical; min-height: 120px; }
+.ct-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ct-actions { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.ct-saved { flex: 1 1 auto; font-size: 0.7rem; color: var(--muted); opacity: 0; transition: opacity .2s; }
+.ct-saved.on { opacity: 1; color: var(--green); }
+
+@media (max-width: 420px) { .ct-two { grid-template-columns: 1fr; } }

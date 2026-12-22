@@ -389,6 +389,7 @@ async function loadAll() {
   await Promise.all([
     grab(window.db.from('daily_macros').select('*').order('date',{ascending:false}), d => dailyMacros = d || []),
     grab(window.db.from('macro_targets').select('*').eq('id',1).single(), d => { if (d) macroTargets = d; }),
+    grab(window.db.from('content_ideas').select('*').order('created_at',{ascending:false}), d => contentIdeas = d || []),
     grab(window.db.from('debts').select('*').or('type.eq.receivable,type.is.null').order('created_at',{ascending:false}), d => receivables = d || []),
     grab(window.db.from('user_notes').select('*').order('created_at',{ascending:false}), d => userNotes = d || []),
     grab(window.db.from('pots').select('*').order('priority',{ascending:true}), d => pots = d || []),
@@ -545,7 +546,7 @@ function render() {
   // Anything not listed is silently rewritten to 'today', so a new tab renders the
   // 12 Ticks page and looks like a broken route. Cost an hour on 'contacts' (2026-08-17):
   // the button existed, the render branch existed, and this line quietly undid both.
-  if(!['today','drive','review','invoice','ticket','debt','gym','project','potential','expense','notes','contacts','pots','income','life','agent'].includes(activeTab))activeTab='today';
+  if(!['today','drive','review','invoice','ticket','debt','gym','project','potential','expense','notes','contacts','pots','income','life','agent','content'].includes(activeTab))activeTab='today';
   // Month-scoped: expenses use month filter; projects are ongoing (not month-scoped)
   const moneyEntries = entries.filter((e) => e.type !== 'potential');
   const inMonth = moneyEntries.filter((e) => matchesMonth(e, selectedMonth));
@@ -586,9 +587,9 @@ function render() {
   const monthSelEl = $('#month-select');
   const addBtnEl = $('#add-btn');
   const hideContext = activeTab === 'drive' || activeTab === 'today' || activeTab === 'contacts';
-  if (totalsEl) totalsEl.style.display = (hideContext || activeTab === 'income' || activeTab === 'life' || activeTab === 'operator' || activeTab === 'agent') ? 'none' : '';
-  if (monthSelEl) monthSelEl.style.display = (hideContext || activeTab === 'ticket' || activeTab === 'debt' || activeTab === 'pots' || activeTab === 'income' || activeTab === 'life' || activeTab === 'operator' || activeTab === 'agent') ? 'none' : '';
-  if (addBtnEl) addBtnEl.style.display = (activeTab === 'today' || activeTab === 'contacts' || activeTab === 'pots' || activeTab === 'income' || activeTab === 'life' || activeTab === 'operator' || activeTab === 'agent') ? 'none' : '';
+  if (totalsEl) totalsEl.style.display = (hideContext || activeTab === 'income' || activeTab === 'life' || activeTab === 'operator' || activeTab === 'agent' || activeTab === 'content') ? 'none' : '';
+  if (monthSelEl) monthSelEl.style.display = (hideContext || activeTab === 'ticket' || activeTab === 'debt' || activeTab === 'pots' || activeTab === 'income' || activeTab === 'life' || activeTab === 'operator' || activeTab === 'agent' || activeTab === 'content') ? 'none' : '';
+  if (addBtnEl) addBtnEl.style.display = (activeTab === 'today' || activeTab === 'contacts' || activeTab === 'pots' || activeTab === 'income' || activeTab === 'life' || activeTab === 'operator' || activeTab === 'agent' || activeTab === 'content') ? 'none' : '';
 
   if (activeTab === 'ticket') renderTicketTotals();
   if (activeTab === 'debt') renderDebtTotals();
@@ -599,6 +600,7 @@ function render() {
   if (activeTab === 'life') return renderLife();
   if (activeTab === 'operator') return renderOperator();
   if (activeTab === 'agent') return renderAgent();
+  if (activeTab === 'content') return renderContent();
   if (activeTab === 'today') return renderToday();
   if (activeTab === 'drive') return renderDrive();
   if (activeTab === 'review') return renderReviews();
@@ -1128,6 +1130,190 @@ window.renderMealBar = renderMealBar;
 window.openTargetsEditor = openTargetsEditor;
 window.cancelTargets = cancelTargets;
 window.saveTargets = saveTargets;
+
+/* ─── CONTENT TAB (2026-12-22) ────────────────────────────────────────────────
+ * Two channels, Twelve and Peptalks, each a list of video ideas he ticks off
+ * once the video is made.
+ *
+ * Beyond the checklist he asked for, each idea carries a HOOK and a SCRIPT.
+ * The hook is separate from the title on purpose: on short-form the first line
+ * decides whether anything else gets watched, and writing it at idea-time —
+ * while the thought is hot — is a different job from writing it at camera-time.
+ *
+ * Typing never triggers render(). The hook/script/notes fields write to the
+ * in-memory row on input and persist on blur. Re-rendering mid-keystroke would
+ * destroy the textarea and take the caret and the phone keyboard with it —
+ * the same trap the company search was built to avoid.
+ * ─────────────────────────────────────────────────────────────────────────── */
+var contentIdeas = [];
+var contentChannel = contentChannel || 'twelve';
+var contentOpenId  = contentOpenId  || null;
+var contentDraft   = contentDraft   || '';
+var contentBusy    = false;
+
+const CONTENT_CHANNELS = { twelve: 'Twelve', peptalks: 'Peptalks' };
+
+function setContentChannel(c){ contentChannel = c; contentOpenId = null; render(); }
+function toggleContentOpen(id){ contentOpenId = (contentOpenId === id) ? null : id; render(); }
+
+function contentFor(ch){
+  return (contentIdeas||[])
+    .filter(i => i && i.channel === ch)
+    .sort((a,b) => {
+      if (!!a.done !== !!b.done) return a.done ? 1 : -1;      // open ideas first
+      return String(b.created_at||'').localeCompare(String(a.created_at||''));
+    });
+}
+
+async function addContentIdea(){
+  const el = document.getElementById('content-new');
+  const t = ((el ? el.value : contentDraft) || '').trim();
+  if (!t || contentBusy) return;
+  contentBusy = true;
+  const rec = { channel: contentChannel, title: t.slice(0,300), done:false };
+  try {
+    const { data, error } = await window.db.from('content_ideas').insert(rec).select().single();
+    if (error) throw error;
+    contentIdeas.unshift(data);        // read back from Postgres, not assumed
+    contentDraft = '';
+  } catch(e){ alert('Could not save that idea: ' + (e.message||e)); }
+  contentBusy = false;
+  render();
+  const n = document.getElementById('content-new'); if (n) n.focus();
+}
+
+async function toggleContentDone(id){
+  const row = (contentIdeas||[]).find(i => i.id === id); if (!row) return;
+  const now = !row.done;
+  // Ticking it IS the posting record — no second step to forget.
+  const patch = { done: now, posted_on: now ? todayISO() : null, updated_at: new Date().toISOString() };
+  Object.assign(row, patch);
+  render();
+  try {
+    const { error } = await window.db.from('content_ideas').update(patch).eq('id', id);
+    if (error) throw error;
+  } catch(e){
+    Object.assign(row, { done: !now, posted_on: now ? null : row.posted_on });
+    alert('Could not save that: ' + (e.message||e));
+    render();
+  }
+}
+
+// Field edits live in memory while he types and persist when he leaves the box.
+function contentEdit(id, field, value){
+  const row = (contentIdeas||[]).find(i => i.id === id); if (!row) return;
+  row[field] = value;
+  row._dirty = true;
+}
+
+async function contentSave(id){
+  const row = (contentIdeas||[]).find(i => i.id === id); if (!row || !row._dirty) return;
+  const patch = { hook: row.hook||null, script: row.script||null, notes: row.notes||null,
+                  link: row.link||null, title: (row.title||'').trim()||'Untitled',
+                  updated_at: new Date().toISOString() };
+  try {
+    const { error } = await window.db.from('content_ideas').update(patch).eq('id', id);
+    if (error) throw error;
+    row._dirty = false;
+    const s = document.getElementById('cs-'+id);
+    if (s) { s.textContent = 'saved'; s.classList.add('on'); setTimeout(()=>{ s.textContent=''; s.classList.remove('on'); }, 1400); }
+  } catch(e){ alert('Could not save: ' + (e.message||e)); }
+}
+
+async function deleteContentIdea(id){
+  if (!confirm('Delete this idea? It is gone for good.')) return;
+  try {
+    const { error } = await window.db.from('content_ideas').delete().eq('id', id);
+    if (error) throw error;
+    contentIdeas = contentIdeas.filter(i => i.id !== id);
+    if (contentOpenId === id) contentOpenId = null;
+  } catch(e){ alert('Could not delete: ' + (e.message||e)); }
+  render();
+}
+
+function contentCard(i){
+  const open = contentOpenId === i.id;
+  const wc = (i.script||'').trim() ? (i.script||'').trim().split(/\s+/).length : 0;
+  // ~140 words a minute spoken is a fair rule of thumb for talking-head delivery.
+  const secs = wc ? Math.round(wc / 140 * 60) : 0;
+  return `<div class="ct-card${i.done?' ct-done':''}">
+      <div class="ct-row">
+        <button type="button" class="ct-tick${i.done?' on':''}" onclick="toggleContentDone('${i.id}')" aria-label="Mark made">${i.done?'&#10003;':''}</button>
+        <button type="button" class="ct-title" onclick="toggleContentOpen('${i.id}')">
+          <span class="ct-title-txt">${esc(i.title||'Untitled')}</span>
+          <span class="ct-meta">
+            ${i.hook?'<span class="ct-chip">hook</span>':''}
+            ${wc?`<span class="ct-chip">${wc}w · ${secs}s</span>`:''}
+            ${i.link?'<span class="ct-chip ct-chip-live">live</span>':''}
+            ${i.done&&i.posted_on?`<span class="ct-posted">${esc(fmtUKDate(i.posted_on))}</span>`:''}
+          </span>
+        </button>
+        <button type="button" class="ct-exp" onclick="toggleContentOpen('${i.id}')">${open?'&#9650;':'&#9660;'}</button>
+      </div>
+      ${open?`<div class="ct-body">
+        <label class="ct-lbl">Idea</label>
+        <input class="ct-input" type="text" value="${esc(i.title||'')}"
+               oninput="contentEdit('${i.id}','title',this.value)" onblur="contentSave('${i.id}')" />
+        <label class="ct-lbl">Hook <em>— the first line. This is the whole video.</em></label>
+        <textarea class="ct-input ct-hook" rows="2" placeholder="Stop doing X if you want Y…"
+               oninput="contentEdit('${i.id}','hook',this.value)" onblur="contentSave('${i.id}')">${esc(i.hook||'')}</textarea>
+        <label class="ct-lbl">Script / transcript</label>
+        <textarea class="ct-input ct-script" rows="8" placeholder="Write it out, or paste the transcript back in after you film…"
+               oninput="contentEdit('${i.id}','script',this.value)" onblur="contentSave('${i.id}')">${esc(i.script||'')}</textarea>
+        <div class="ct-two">
+          <div><label class="ct-lbl">Notes</label>
+            <input class="ct-input" type="text" value="${esc(i.notes||'')}"
+               oninput="contentEdit('${i.id}','notes',this.value)" onblur="contentSave('${i.id}')" /></div>
+          <div><label class="ct-lbl">Link once live</label>
+            <input class="ct-input" type="url" placeholder="https://" value="${esc(i.link||'')}"
+               oninput="contentEdit('${i.id}','link',this.value)" onblur="contentSave('${i.id}')" /></div>
+        </div>
+        <div class="ct-actions">
+          <span class="ct-saved" id="cs-${i.id}"></span>
+          ${i.link?`<a class="ct-btn ghost" href="${esc(i.link)}" target="_blank" rel="noopener">Open video</a>`:''}
+          <button type="button" class="ct-btn ghost" onclick="deleteContentIdea('${i.id}')">Delete</button>
+        </div>
+      </div>`:''}
+    </div>`;
+}
+
+function renderContent(){
+  const tabs = Object.keys(CONTENT_CHANNELS).map(c =>
+    `<button class="ct-subtab${contentChannel===c?' on':''}" onclick="setContentChannel('${c}')">${CONTENT_CHANNELS[c]}</button>`
+  ).join('');
+
+  const rows  = contentFor(contentChannel);
+  const open  = rows.filter(r => !r.done).length;
+  const made  = rows.length - open;
+
+  list.innerHTML = `<div class="ct-wrap">
+      <div class="ct-subnav">${tabs}</div>
+      <div class="ct-addbar">
+        <input id="content-new" class="ct-new" type="text" autocomplete="off"
+               placeholder="New idea for ${esc(CONTENT_CHANNELS[contentChannel])}…" value="${esc(contentDraft)}" ${contentBusy?'disabled':''} />
+        <button class="ct-btn" onclick="addContentIdea()" ${contentBusy?'disabled':''}>Add</button>
+      </div>
+      <div class="ct-count">${open} to make · ${made} made</div>
+      ${rows.length ? rows.map(contentCard).join('')
+        : `<div class="ct-empty">Nothing here yet. Put the idea down the moment you have it — that is the whole point of this tab.</div>`}
+    </div>`;
+
+  const n = document.getElementById('content-new');
+  if (n) {
+    // Never autofocus: on a phone it throws the keyboard up every time the tab opens.
+    n.oninput  = function(){ contentDraft = this.value; };
+    n.onkeydown = function(e){ if (e.key === 'Enter'){ e.preventDefault(); addContentIdea(); } };
+  }
+}
+
+window.setContentChannel  = setContentChannel;
+window.toggleContentOpen  = toggleContentOpen;
+window.addContentIdea     = addContentIdea;
+window.toggleContentDone  = toggleContentDone;
+window.contentEdit        = contentEdit;
+window.contentSave        = contentSave;
+window.deleteContentIdea  = deleteContentIdea;
+window.renderContent      = renderContent;
 
 /* ─── TODAY'S TICKS on 12 Ticks (2026-08-27) ──────────────────────────────────
  * The daily targets already lived on Life Progress, but Razin opens 12 Ticks
